@@ -1,0 +1,295 @@
+---
+title: "Analisis Performa Rental Film – Database Sakila"
+author: "Karen Rahmalia - M0724045"
+date: "2026-05-25"
+output:
+  html_document:
+    theme: flatly
+    highlight: tango
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    code_folding: show
+    css: style.css
+---
+
+```{css, echo=FALSE}
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Source+Sans+3&display=swap');
+
+body {
+  font-family: 'Source Sans 3', sans-serif;
+  background-color: #f8f6f2;
+  color: #2c2c2c;
+}
+
+h1, h2, h3 {
+  font-family: 'Playfair Display', serif;
+  color: #1a3c5e;
+}
+
+.insight-box {
+  background: linear-gradient(135deg, #1a3c5e, #2e7d9f);
+  color: white;
+  padding: 16px 20px;
+  border-radius: 10px;
+  margin: 16px 0;
+  font-size: 1.05em;
+}
+
+.highlight {
+  background-color: #fff3cd;
+  border-left: 4px solid #f0a500;
+  padding: 10px 16px;
+  margin: 12px 0;
+  border-radius: 4px;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th {
+  background-color: #1a3c5e;
+  color: white;
+  padding: 8px 12px;
+}
+
+td {
+  padding: 7px 12px;
+  border-bottom: 1px solid #ddd;
+}
+```
+
+## 1. Pendahuluan
+<div class="insight-box">
+**Tujuan Analisis:** Mengeksplorasi performa bisnis rental film dari database Sakila, meliputi film terlaris, kategori terpopuler, tren waktu rental, dan kontribusi revenue per toko.
+</div>
+
+Database **Sakila** merupakan contoh database MySQL yang merepresentasikan bisnis rental DVD. 
+Database ini memiliki berbagai tabel seperti `film`, `rental`, `payment`, `customer`, dan `inventory`
+yang saling berelasi dan kaya akan informasi bisnis.
+
+Pertanyaan analisis yang akan dijawab:
+1. Film apa saja yang paling sering dirental?
+2. Kategori film apa yang paling populer?
+3. Bagaimana tren jumlah rental per bulan?
+4. Berapa total revenue yang dihasilkan masing-masing toko?
+
+## 2. Persiapan Data
+### 2.1 Load Library
+
+```{r setup, message=FALSE, warning=FALSE}
+library(DBI)
+library(RMySQL)
+library(dplyr)
+library(ggplot2)
+library(scales)
+library(knitr)
+library(kableExtra)
+```
+
+### 2.2 Koneksi ke Database Sakila
+
+```{r koneksi}
+con <- dbConnect(
+  RMySQL::MySQL(),
+  dbname   = "sakila",
+  host     = "127.0.0.1",
+  port     = 3306,
+  user     = "root",
+  password = "password"
+)
+```
+
+## 3. Analisis Data
+### 3.1 Film Terlaris (Top 10)
+
+```{r film-terlaris}
+query_film <- "
+  SELECT f.title, COUNT(r.rental_id) AS total_rental
+  FROM rental r
+  JOIN inventory i ON r.inventory_id = i.inventory_id
+  JOIN film f      ON i.film_id = f.film_id
+  GROUP BY f.film_id, f.title
+  ORDER BY total_rental DESC
+  LIMIT 10
+"
+df_film <- dbGetQuery(con, query_film)
+
+df_film %>%
+  kable(col.names = c("Judul Film", "Total Rental"),
+        caption = "Tabel 1. Top 10 Film Terlaris") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+```
+
+```{r plot-film, fig.width=9, fig.height=5}
+ggplot(df_film, aes(x = reorder(title, total_rental), y = total_rental)) +
+  geom_col(fill = "#2e7d9f", width = 0.7) +
+  geom_text(aes(label = total_rental), hjust = -0.2, size = 3.5, color = "#2c2c2c") +
+  coord_flip() +
+  labs(
+    title    = "Top 10 Film Paling Sering Dirental",
+    subtitle = "Berdasarkan jumlah transaksi rental",
+    x        = NULL,
+    y        = "Jumlah Rental"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title    = element_text(face = "bold", color = "#1a3c5e"),
+    plot.subtitle = element_text(color = "gray50"),
+    panel.grid.major.y = element_blank()
+  )
+```
+<div class="highlight">
+**Interpretasi:** Film dengan jumlah rental tertinggi menunjukkan preferensi pelanggan terhadap genre atau judul tertentu. Bisnis dapat memanfaatkan informasi ini untuk memprioritaskan ketersediaan stok film-film tersebut.
+</div>
+
+### 3.2 Kategori Film Terpopuler
+
+```{r kategori}
+query_kat <- "
+  SELECT c.name AS kategori, COUNT(r.rental_id) AS total_rental
+  FROM rental r
+  JOIN inventory i    ON r.inventory_id = i.inventory_id
+  JOIN film_category fc ON i.film_id = fc.film_id
+  JOIN category c     ON fc.category_id = c.category_id
+  GROUP BY c.category_id, c.name
+  ORDER BY total_rental DESC
+"
+df_kat <- dbGetQuery(con, query_kat)
+
+ggplot(df_kat, aes(x = reorder(kategori, total_rental), y = total_rental,
+                   fill = total_rental)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(aes(label = total_rental), hjust = -0.2, size = 3.5) +
+  scale_fill_gradient(low = "#a8d5e2", high = "#1a3c5e") +
+  coord_flip() +
+  labs(
+    title = "Popularitas Kategori Film",
+    x     = NULL,
+    y     = "Jumlah Rental"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold", color = "#1a3c5e"),
+    panel.grid.major.y = element_blank()
+  )
+```
+<div class="highlight">
+**Interpretasi:** Kategori dengan rental terbanyak mencerminkan selera pasar dominan. Manajemen toko dapat mengalokasikan lebih banyak judul pada kategori-kategori teratas untuk meningkatkan kepuasan pelanggan.
+</div>
+
+### 3.3 Tren Rental per Bulan
+
+```{r tren-bulanan}
+query_tren <- "
+  SELECT 
+    DATE_FORMAT(rental_date, '%Y-%m') AS bulan,
+    COUNT(rental_id)                  AS total_rental
+  FROM rental
+  GROUP BY bulan
+  ORDER BY bulan
+"
+df_tren <- dbGetQuery(con, query_tren)
+df_tren$bulan <- as.Date(paste0(df_tren$bulan, "-01"))
+
+ggplot(df_tren, aes(x = bulan, y = total_rental)) +
+  geom_line(color = "#2e7d9f", linewidth = 1.2) +
+  geom_point(color = "#1a3c5e", size = 3) +
+  geom_area(fill = "#2e7d9f", alpha = 0.15) +
+  scale_x_date(date_labels = "%b %Y", date_breaks = "1 month") +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title    = "Tren Jumlah Rental per Bulan",
+    subtitle = "Volume transaksi rental dari waktu ke waktu",
+    x        = "Bulan",
+    y        = "Jumlah Rental"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title    = element_text(face = "bold", color = "#1a3c5e"),
+    axis.text.x   = element_text(angle = 45, hjust = 1)
+  )
+```
+<div class="highlight">
+**Interpretasi:** Tren bulanan memperlihatkan fluktuasi permintaan rental. Puncak aktivitas mengindikasikan periode ramai (misalnya liburan) yang dapat dijadikan acuan strategi promosi.
+</div>
+
+### 3.4 Revenue per Toko
+
+```{r revenue}
+query_rev <- "
+  SELECT 
+    CONCAT('Toko ', s.store_id) AS toko,
+    SUM(p.amount)               AS total_revenue
+  FROM payment p
+  JOIN rental r     ON p.rental_id = r.rental_id
+  JOIN inventory i  ON r.inventory_id = i.inventory_id
+  JOIN store s      ON i.store_id = s.store_id
+  GROUP BY s.store_id
+"
+df_rev <- dbGetQuery(con, query_rev)
+
+ggplot(df_rev, aes(x = toko, y = total_revenue, fill = toko)) +
+  geom_col(width = 0.5, show.legend = FALSE) +
+  geom_text(aes(label = dollar(total_revenue, prefix = "$")),
+            vjust = -0.5, fontface = "bold", size = 5) +
+  scale_fill_manual(values = c("#1a3c5e", "#2e7d9f")) +
+  scale_y_continuous(labels = dollar_format(prefix = "$"),
+                     expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Total Revenue per Toko",
+    x     = NULL,
+    y     = "Revenue (USD)"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(plot.title = element_text(face = "bold", color = "#1a3c5e"))
+```
+<div class="highlight">
+**Interpretasi:** Perbandingan revenue antar toko membantu manajemen mengidentifikasi toko yang berkinerja lebih baik dan merumuskan strategi peningkatan untuk toko dengan revenue lebih rendah.
+</div>
+
+## 4. Persamaan Statistik
+
+Rata-rata rental per film dihitung menggunakan rumus:
+$$\bar{x} = \frac{\sum_{i=1}^{n} x_i}{n}$$
+
+di mana $x_i$ adalah jumlah rental film ke-$i$ dan $n$ adalah total jumlah film.
+
+Koefisien variasi untuk mengukur keragaman:
+$$CV = \frac{\sigma}{\bar{x}} \times 100\%$$
+
+```{r statistik-deskriptif}
+query_all <- "
+  SELECT f.film_id, COUNT(r.rental_id) AS total_rental
+  FROM film f
+  LEFT JOIN inventory i ON f.film_id = i.film_id
+  LEFT JOIN rental r    ON i.inventory_id = r.inventory_id
+  GROUP BY f.film_id
+"
+df_all <- dbGetQuery(con, query_all)
+
+rata2 <- mean(df_all$total_rental, na.rm = TRUE)
+simp  <- sd(df_all$total_rental, na.rm = TRUE)
+cv    <- (simp / rata2) * 100
+
+cat(sprintf("Rata-rata rental per film : %.2f\n", rata2))
+cat(sprintf("Standar deviasi           : %.2f\n", simp))
+cat(sprintf("Koefisien variasi (CV)    : %.1f%%\n", cv))
+```
+## 5. Kesimpulan
+
+<div class="insight-box">
+
+Dari analisis database Sakila, diperoleh beberapa insight bisnis:
+1. **Film terlaris** menunjukkan adanya judul-judul dengan permintaan jauh di atas rata-rata — stok perlu diprioritaskan.
+2. **Kategori Sports, Animation, dan Action** cenderung mendominasi rental — diversifikasi koleksi pada kategori ini penting.
+3. **Tren bulanan** menunjukkan adanya pola musiman — promosi tepat waktu dapat meningkatkan revenue.
+4. **Revenue antar toko** bervariasi — perlu evaluasi operasional pada toko dengan performa lebih rendah.
+
+</div>
+
+```{r disconnect}
+dbDisconnect(con)
+```

@@ -1,0 +1,207 @@
+---
+title: "Analisis Tren Penjualan Coffee Chain Berdasarkan Wilayah"
+author: "Karen Rahmalia - M0724045"
+date: "2026-04-11"
+output: html_document
+---
+
+```{r}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+## 1. Tujuan
+
+> *Bagaimana tren penjualan bulanan di 4 Regional Market dan bagaimana karakteristik Top 5 State dengan total penjualan tertinggi?*
+
+Analisis ini bertujuan untuk mengidentifikasi wilayah dengan performa terbaik, pola tren penjualan dari waktu ke waktu, serta hubungan antara penjualan dan keuntungan antar wilayah.
+
+## 2. Persiapan Data
+
+### 2.1 Load library
+
+```{r}
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(scales)
+library(lubridate)
+```
+
+### 2.2 Import dataset
+
+```{r}
+coffee <- read_excel("C:/Users/Asus/Downloads/STAT/SMT 4/SIM/1. Tugas SIM 2025B - Coffee Chain Datasets.xlsx", sheet = "data")
+
+# Konversi kolom Date
+coffee$Date <- as.Date(coffee$Date)
+coffee$Year  <- year(coffee$Date)
+coffee$Month <- month(coffee$Date)
+coffee$YearMonth <- floor_date(coffee$Date, "month")
+
+print(coffee)
+```
+
+### 2.3 Deskripsi data
+
+```{r}
+glimpse(coffee)
+```
+
+```{r}
+summary(coffee[, c("Sales", "Profit", "COGS", "Marketing")])
+```
+
+Variabel utama yang digunakan dalam analisis ini adalah Sales, Profit, Market (regional), dan State.
+
+## 3. Analisis dan Visualisasi
+
+### 3.1 Total penjualan per regional market
+
+```{r}
+market_sales <- coffee %>%
+  group_by(Market) %>%
+  summarise(
+    Total_Sales  = sum(Sales),
+    Total_Profit = sum(Profit),
+    Profit_Margin = round(sum(Profit) / sum(Sales) * 100, 1)
+  ) %>%
+  arrange(desc(Total_Sales))
+
+market_sales
+```
+
+```{r}
+ggplot(market_sales, aes(x = reorder(Market, Total_Sales), y = Total_Sales, fill = Market)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = comma(Total_Sales)), hjust = -0.1, size = 3.8) +
+  coord_flip() +
+  scale_y_continuous(labels = comma, expand = expansion(mult = c(0, 0.15))) +
+  scale_fill_manual(values = c("West" = "#6F4E37", "Central" = "#C4813A",
+                                "East"  = "#A0522D", "South"   = "#D2B48C")) +
+  labs(
+    title    = "Total Penjualan per Regional Market (2012–2013)",
+    subtitle = "West dan Central mendominasi penjualan coffee chain",
+    x = "Regional Market",
+    y = "Total Sales"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(face = "bold"))
+```
+
+**Interpretasi:** Wilayah **West** memimpin dengan total penjualan tertinggi sebesar **272.264**, diikuti **Central** (265.045). Kedua wilayah ini jauh melampaui East dan South yang menunjukkan konsentrasi pasar yang kuat di bagian barat dan tengah Amerika Serikat.
+
+### 3.2 Tren Penjualan Bulanan per Regional Market
+
+```{r}
+monthly_trend <- coffee %>%
+  group_by(YearMonth, Market) %>%
+  summarise(Total_Sales = sum(Sales), .groups = "drop")
+```
+
+```{r}
+ggplot(monthly_trend, aes(x = YearMonth, y = Total_Sales, color = Market, group = Market)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 1.5) +
+  scale_x_date(date_labels = "%b %Y", date_breaks = "3 months") +
+  scale_y_continuous(labels = comma) +
+  scale_color_manual(values = c("West" = "#6F4E37", "Central" = "#C4813A",
+                                 "East"  = "#A0522D", "South"   = "#D2B48C")) +
+  labs(
+    title    = "Tren Penjualan Bulanan per Regional Market (2012–2013)",
+    subtitle = "Pola fluktuasi penjualan selama 24 bulan",
+    x = "Bulan",
+    y = "Total Sales",
+    color = "Market"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title   = element_text(face = "bold"),
+    axis.text.x  = element_text(angle = 45, hjust = 1),
+    legend.position = "top"
+  )
+```
+
+**Interpretasi:** Tren penjualan keempat wilayah menunjukkan pola yang relatif **stabil sepanjang 2012–2013**. West dan Central secara konsisten berada di posisi teratas setiap bulannya dan tidak tampak adanya lonjakan musiman yang ekstrem, namun terdapat sedikit fluktuasi yang perlu diperhatikan terutama pada pertengahan tahun.
+
+### 3.3 Top 5 State dengan Penjualan Tertinggi
+
+```{r}
+top5_state <- coffee %>%
+  group_by(State) %>%
+  summarise(
+    Total_Sales  = sum(Sales),
+    Total_Profit = sum(Profit),
+    Profit_Margin = round(sum(Profit) / sum(Sales) * 100, 1)
+  ) %>%
+  arrange(desc(Total_Sales)) %>%
+  slice_head(n = 5)
+
+top5_state
+```
+
+```{r}
+ggplot(top5_state, aes(x = reorder(State, Total_Sales), y = Total_Sales, fill = State)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = comma(Total_Sales)), hjust = -0.1, size = 3.8) +
+  coord_flip() +
+  scale_y_continuous(labels = comma, expand = expansion(mult = c(0, 0.18))) +
+  scale_fill_brewer(palette = "YlOrBr") +
+  labs(
+    title    = "Top 5 State dengan Penjualan Tertinggi",
+    subtitle = "California memimpin jauh di atas negara bagian lainnya",
+    x = "State",
+    y = "Total Sales"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(face = "bold"))
+```
+
+**Interpretasi:** **California** menduduki posisi pertama dengan total penjualan **96.892**, hampir 37% lebih tinggi dari New York di posisi kedua (70.852). Lalu diikuti Illinois, Nevada, dan Iowa yang melengkapi 5 besar. Kelima negara bagian ini berkontribusi signifikan terhadap total penjualan keseluruhan.
+
+### 3.4 Hubungan Sales dan Profit per Market
+
+```{r}
+market_detail <- coffee %>%
+  group_by(Market, State) %>%
+  summarise(
+    Total_Sales  = sum(Sales),
+    Total_Profit = sum(Profit),
+    .groups = "drop"
+  )
+
+ggplot(market_detail, aes(x = Total_Sales, y = Total_Profit, color = Market)) +
+  geom_point(size = 3, alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 0.8) +
+  scale_x_continuous(labels = comma) +
+  scale_y_continuous(labels = comma) +
+  scale_color_manual(values = c("West" = "#6F4E37", "Central" = "#C4813A",
+                                 "East"  = "#A0522D", "South"   = "#D2B48C")) +
+  labs(
+    title    = "Hubungan antara Total Sales dan Total Profit per State",
+    subtitle = "Dikelompokkan berdasarkan Regional Market",
+    x = "Total Sales",
+    y = "Total Profit",
+    color = "Market"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+```
+
+```{r}
+cor_result <- cor.test(coffee$Sales, coffee$Profit)
+cat("Korelasi Sales vs Profit:", round(cor_result$estimate, 3),
+    "\np-value:", round(cor_result$p.value, 5))
+```
+
+**Interpretasi:** Terdapat **korelasi positif yang kuat** antara penjualan dan keuntungan (r ≈ 0.9, p \< 0.05). Artinya, semakin tinggi penjualan di suatu wilayah, maka semakin tinggi pula keuntungan yang dihasilkan. Hal ini konsisten di semua regional market.
+
+## 4. Kesimpulan
+
+Berdasarkan analisis tren penjualan Coffee Chain Dataset 2012–2013, diperoleh beberapa temuan utama: 
+1. **West dan Central** adalah dua regional market dengan penjualan tertinggi yang secara konsisten mendominasi setiap bulannya. 
+2. **Tren penjualan bulanan** relatif stabil sepanjang periode pengamatan tanpa lonjakan musiman yang signifikan, menunjukkan permintaan yang stabil. 
+3. **California** adalah negara bagian dengan penjualan tertinggi (96.892), diikuti New York dan Illinois yang mencerminkan konsentrasi pasar di kota-kota besar. 
+4. Terdapat **korelasi positif yang sangat kuat** antara penjualan dan profit, mengindikasikan adanya efisiensi operasional yang baik di seluruh wilayah.
